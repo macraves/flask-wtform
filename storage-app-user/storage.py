@@ -20,7 +20,7 @@ def _validate_rating(rating) -> float:
         raise StorageError(f"Invalid rating: {rating}")
     try:
         value = float(rating)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise StorageError(f"Invalid rating: {rating}") from error
     if not math.isfinite(value):
         raise StorageError(f"Invalid rating: {rating}")

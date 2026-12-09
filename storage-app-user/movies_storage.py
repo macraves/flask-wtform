@@ -85,7 +85,7 @@ def _parse_rating(title, movie) -> float:
         raise FunctionErrors(f"Invalid rating for '{title}': {raw}")
     try:
         value = float(raw)
-    except (TypeError, ValueError) as error:
+    except (TypeError, ValueError, OverflowError) as error:
         raise FunctionErrors(f"Invalid rating for '{title}': {raw}") from error
     if not math.isfinite(value):
         raise FunctionErrors(f"Invalid rating for '{title}': {raw}")

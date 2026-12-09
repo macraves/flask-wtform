@@ -79,7 +79,7 @@ class MovieApp():
             raise AppError("Movie rating is missing")
         try:
             movie_data["imdbRating"] = float(movie_data["imdbRating"])
-        except (TypeError, ValueError) as error:
+        except (TypeError, ValueError, OverflowError) as error:
             # OMDb sends "N/A" for movies without a rating
             raise AppError(
                 f"Movie rating is not available: {movie_data['imdbRating']}"

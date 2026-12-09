@@ -96,7 +96,9 @@ def test_sort_non_numeric_rating_raises_function_error(
         ms.get_sort_movies(storage)
 
 
-@pytest.mark.parametrize("bad_rating", [None, True, False, ["8.0"]])
+@pytest.mark.parametrize(
+    "bad_rating", [None, True, False, ["8.0"], pytest.param(10**400, id="overflow")]
+)
 def test_sort_json_non_numeric_type_raises_function_error(
     tmp_path, monkeypatch, bad_rating
 ):
@@ -116,7 +118,9 @@ def test_stat_non_numeric_rating_raises_function_error(storage, bad_rating):
         ms.get_stat_movies(storage)
 
 
-@pytest.mark.parametrize("bad_rating", [None, True, False, {"v": 8}])
+@pytest.mark.parametrize(
+    "bad_rating", [None, True, False, {"v": 8}, pytest.param(10**400, id="overflow")]
+)
 def test_stat_json_non_numeric_type_raises_function_error(tmp_path, bad_rating):
     """Hand-edited JSON null/bool/dict rating raises FunctionErrors in Stat."""
     store = StorageJson(str(tmp_path / "user"))
@@ -143,7 +147,10 @@ def test_csv_update_movie_stores_converted_float_rating(tmp_path):
     assert store.list_movies()["Alien"]["imdbRating"] == "9.0"
 
 
-@pytest.mark.parametrize("bad_rating", ["N/A", "bad", "", None, True, "nan", "inf"])
+@pytest.mark.parametrize(
+    "bad_rating",
+    ["N/A", "bad", "", None, True, "nan", "inf", pytest.param(10**400, id="overflow")],
+)
 def test_update_movie_rejects_invalid_rating_without_corrupting_file(
     storage, bad_rating
 ):
@@ -284,3 +291,15 @@ def test_sort_and_stat_reject_non_dict_json_movie_entry(tmp_path, monkeypatch):
         ms.get_sort_movies(store)
     with pytest.raises(ms.FunctionErrors, match="Alien"):
         ms.get_stat_movies(store)
+
+
+def test_format_movie_data_rejects_overflow_rating():
+    """format_movie_data raises AppError on an oversized integer rating."""
+    movie = {
+        "Title": "Alien",
+        "Year": "1979",
+        "imdbRating": 10**400,
+        "Poster": "https://example.com/a.jpg",
+    }
+    with pytest.raises(app.AppError):
+        app.MovieApp.format_movie_data(movie)
