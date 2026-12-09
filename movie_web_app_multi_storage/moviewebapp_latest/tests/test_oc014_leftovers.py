@@ -168,6 +168,36 @@ def test_json_signin_works_without_registry_file(client):
     assert resp.headers["Location"].endswith("/movies")
 
 
+def test_json_signin_succeeds_when_registry_unreadable_or_unwritable(client, monkeypatch):
+    """Unreadable or unwritable registry.json never blocks a verified JSON sign-in."""
+    import builtins
+
+    _write_json_user("legacypw", hashed=True)
+    _write_registry_entry("oldjson", "legacypw", user_id=1)
+
+    real_open = builtins.open
+
+    def fail_on_registry_read(file, mode="r", *args, **kwargs):
+        if os.path.abspath(str(file)) == os.path.abspath(User.registry_file) and "r" in mode:
+            raise PermissionError("unreadable")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fail_on_registry_read)
+    resp = _signin(client, "oldjson", "legacypw", "json")
+    assert resp.status_code == 302
+
+    client.post("/signout", data={"csrf_token": csrf_from(client, "/dashboard")})
+
+    def fail_on_registry_write(file, mode="r", *args, **kwargs):
+        if os.path.abspath(str(file)) == os.path.abspath(User.registry_file) and "w" in mode:
+            raise PermissionError("unwritable")
+        return real_open(file, mode, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "open", fail_on_registry_write)
+    resp = _signin(client, "oldjson", "legacypw", "json")
+    assert resp.status_code == 302
+
+
 # --- 1.1.2c: load_user KeyError ---
 
 

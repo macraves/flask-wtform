@@ -124,7 +124,7 @@ class User(UserMixin):
         try:
             with open(cls.registry_file, "r", encoding="utf-8") as handle:
                 users = json.load(handle)
-        except (FileNotFoundError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError):
             return
         entry = users.get(username) if isinstance(users, dict) else None
         if not isinstance(entry, dict):
@@ -132,8 +132,11 @@ class User(UserMixin):
         stored = entry.get("password") or ""
         if not stored.startswith(HASH_PREFIXES):
             entry["password"] = generate_password_hash(str(password))
-            with open(cls.registry_file, "w", encoding="utf-8") as handle:
-                json.dump(users, handle, indent=4)
+            try:
+                with open(cls.registry_file, "w", encoding="utf-8") as handle:
+                    json.dump(users, handle, indent=4)
+            except OSError:
+                return
 
     def frontend(self):
         """Return frontend instance."""
