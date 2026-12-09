@@ -316,16 +316,23 @@ class CsvStorage(DMI):
                 new_user_list.append(user)
         self._write_user_file(new_user_list, mode="w")
 
-    def update_movie_in_user_list(self, _, movie_id, form):
+    def update_movie_in_user_list(self, user_id, movie_id, form):
         """Update a movie from a movies' list."""
         movies = self._read_movie_file()
         updated_movie_list = []
+        found = False
         for movie in movies:
-            if str(movie_id) == movie.get("id"):
+            if (
+                str(movie_id) == movie.get("id")
+                and str(user_id) == movie.get("user_id")
+            ):
                 movie["Title"] = form.title.data.title().strip()
                 movie["Year"] = form.year.data.strip()
                 movie["imdbRating"] = form.rate.data
+                found = True
             updated_movie_list.append(movie)
+        if not found:
+            raise CsvStorageErrors("Movie not found for user")
         self._write_movie_file(updated_movie_list, mode="w")
 
     def delete_movie_in_user_list(self, user_id: int, movie_id: int):
@@ -333,25 +340,39 @@ class CsvStorage(DMI):
         data = self._read_user_file()
         users = list(data["users"].values())
         new_user_list = []
+        user_found = False
         for user in users:
             if str(user_id) == user.get("id"):
+                user_found = True
                 user_movies = user.get("movies")
                 if user_movies == "":
                     raise CsvStorageErrors("User movie list is empty")
                 movie_list = user_movies.split(",")
+                if str(movie_id) not in movie_list:
+                    raise CsvStorageErrors("Movie not found in user's movie list")
                 movie_index = movie_list.index(str(movie_id))
                 movie_list.pop(movie_index)
                 new_movie_line = (",").join(movie_list)
                 user["movies"] = new_movie_line
             new_user_list.append(user)
+        if not user_found:
+            raise CsvStorageErrors("User ID is not valid")
         self._write_user_file(new_user_list, mode="w")
 
     def delete_movie_from_user_list(self, user_id: int, movie_id: int) -> str:
         """Delete a movie from a user's as its ID and also from movie list."""
         movies = self._read_movie_file()
         new_movie_list = []
+        found = False
         for movie in movies:
-            if movie.get("id") != str(movie_id):
-                new_movie_list.append(movie)
-        self._write_movie_file(new_movie_list, mode="w")
+            if (
+                movie.get("id") == str(movie_id)
+                and movie.get("user_id") == str(user_id)
+            ):
+                found = True
+                continue
+            new_movie_list.append(movie)
+        if not found:
+            raise CsvStorageErrors("Movie not found for user")
         self.delete_movie_in_user_list(user_id, movie_id)
+        self._write_movie_file(new_movie_list, mode="w")
