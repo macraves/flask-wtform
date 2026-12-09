@@ -138,11 +138,11 @@ def test_year_is_escaped_in_html():
 
 def test_poster_is_quoted_and_cannot_break_out():
     """Poster is a quoted, escaped attribute; a space/onerror cannot add one."""
-    poster = "x.jpg onerror=alert(1)"
+    poster = "http://x/a.jpg onerror=alert(1)"
     html_out = ms.create_movies_list_html(
         {"A": {"Year": "2000", "Poster": poster}})
-    assert 'src="x.jpg onerror=alert(1)"' in html_out
-    quote_poster = 'x.jpg" onerror="alert(1)'
+    assert 'src="http://x/a.jpg onerror=alert(1)"' in html_out
+    quote_poster = 'http://x/a.jpg" onerror="alert(1)'
     html_out = ms.create_movies_list_html(
         {"A": {"Year": "2000", "Poster": quote_poster}})
     assert '" onerror="' not in html_out

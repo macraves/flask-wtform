@@ -113,9 +113,7 @@ never touch `registry/`, `STORAGE/` or the real API.
 
 ## Known limitations
 
-- The `N/A` rating fix was tested with a mocked OMDb response, not the real API.
-- Poster values are HTML-escaped and quoted but not checked for a URL scheme or
-  for OMDb's `N/A` placeholder.
+- The `N/A` rating and poster handling were tested with mocked OMDb responses, not the real API.
 
 ## License
 

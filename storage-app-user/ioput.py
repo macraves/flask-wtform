@@ -50,9 +50,9 @@ def read_number(prompt, function):
     Keyboard Interrupts are ignored
     Invalid numbers are rejected and only returns a number containing the value input by user'''
     message = ["Please enter a integer number", "Please enter a float number"]
-    if isinstance(function, int):
+    if function is int:
         warning = message[0]
-    if isinstance(function, float):
+    elif function is float:
         warning = message[1]
     else:
         warning = "!!!!INVALID ENTRY!!!!"

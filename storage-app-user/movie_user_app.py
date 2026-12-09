@@ -84,6 +84,9 @@ class MovieApp():
             raise AppError(
                 f"Movie rating is not available: {movie_data['imdbRating']}"
             ) from error
+        movie_data["Poster"] = webCalls.sanitize_poster_url(
+            movie_data.get("Poster")
+        )
         return movie_data
 
     @staticmethod

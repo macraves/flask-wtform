@@ -1,7 +1,8 @@
 """Methods for stored objects in a file."""
 import html
+import math
 import os
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 import requests
 from dotenv import load_dotenv
@@ -77,6 +78,20 @@ def get_by_name(movie_name: str) -> dict:
     return None
 
 
+def _parse_rating(title, movie) -> float:
+    """Parse a stored movie's imdbRating as a finite float or raise FunctionErrors."""
+    raw = movie.get("imdbRating") if isinstance(movie, dict) else None
+    if isinstance(raw, bool):
+        raise FunctionErrors(f"Invalid rating for '{title}': {raw}")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError) as error:
+        raise FunctionErrors(f"Invalid rating for '{title}': {raw}") from error
+    if not math.isfinite(value):
+        raise FunctionErrors(f"Invalid rating for '{title}': {raw}")
+    return value
+
+
 def get_sort_movies(instance):
     """Sort the stored movies by rating in the order the user picks.
 
@@ -97,7 +112,7 @@ def get_sort_movies(instance):
         raise FunctionErrors("Invalid sorting input")
 
     sorted_movies = sorted(
-        data.items(), key=lambda x: float(x[1]['imdbRating']),
+        data.items(), key=lambda x: _parse_rating(x[0], x[1]),
         reverse=valid_entries[user_choice])
     return "\n".join(
         f"{item[0]}. {item[1][0]}, Year: {item[1][1]['Year']}, Rating: {item[1][1]['imdbRating']}"
@@ -116,14 +131,34 @@ def get_stat_movies(instance):
     data = instance.list_movies()
     if not data:
         raise FunctionErrors("No movies in database")
-    max_rating = max(data.values(), key=lambda x: float(x['imdbRating']))
-    min_rating = min(data.values(), key=lambda x: float(x['imdbRating']))
-    average_rating = sum(float(item['imdbRating'])
-                         for item in data.values()) / len(data)
+    rated = [(movie, _parse_rating(title, movie)) for title, movie in data.items()]
+    max_rating = max(rated, key=lambda x: x[1])[0]
+    min_rating = min(rated, key=lambda x: x[1])[0]
+    average_rating = sum(score for _, score in rated) / len(rated)
 
     return f"""Max rating: {max_rating['imdbRating']}
 Min rating: {min_rating['imdbRating']}
 Average rating: {average_rating:.2f}"""
+
+
+def sanitize_poster_url(poster) -> str:
+    """Return an http(s) poster URL, or '' for N/A, missing, or unsafe values."""
+    if not isinstance(poster, str):
+        return ""
+    cleaned = poster.strip()
+    if not cleaned or cleaned.upper() == "N/A":
+        return ""
+    try:
+        parsed = urlparse(cleaned)
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError:
+        return ""
+    if parsed.scheme.lower() not in ("http", "https"):
+        return ""
+    if not hostname or not hostname.strip():
+        return ""
+    return cleaned
 
 
 def create_movies_list_html(movies):
@@ -149,7 +184,7 @@ def create_movies_list_html(movies):
         </li>'''
         title = html.escape(str(key))
         year = html.escape(str(value["Year"]))
-        poster = html.escape(str(value["Poster"]))
+        poster = html.escape(sanitize_poster_url(value.get("Poster")))
 
         template = template.format(
             poster=poster, title=title, year=year)
