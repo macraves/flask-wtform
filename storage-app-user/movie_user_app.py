@@ -91,18 +91,10 @@ class MovieApp():
 
     @staticmethod
     def read_movie_name(movie_name):
-        """Ignore invalid user input. Format user entered movie name."""
-        while True:
-            try:
-                # movie_name = input(prompt)
-                if movie_name.strip() == "":
-                    raise AppError("Please do not leave empty")
-                movie_name = movie_name.strip().title()
-                return movie_name
-            except AppError as app_error:
-                print(app_error)
-            except KeyboardInterrupt:
-                print("Do not interrupt the process")
+        """Validate and format a movie name."""
+        if not isinstance(movie_name, str) or movie_name.strip() == "":
+            raise AppError("Please do not leave empty")
+        return movie_name.strip().title()
 
     def __init__(self, storage) -> None:
         """Connect the app to a storage instance.

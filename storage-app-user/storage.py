@@ -150,14 +150,15 @@ class StorageCsv(IStorage):
     def add_movie(self, title, year, rating, poster):
         """If there is not duplication checks file size
         Uses _write_file for empty files otherwise _append_file method."""
-        new_data = {}
         if title in self._read_file():
             raise StorageError("Movie already exists in csv file")
-        new_data = {"Title": title, "Year": year,
-                    "imdbRating": rating, "Poster": poster}
         if os.path.getsize(self._file_path) == 0:
-            self._write_file(new_data)
+            self._write_file(
+                {title: {"Year": year, "imdbRating": rating, "Poster": poster}}
+            )
         else:
+            new_data = {"Title": title, "Year": year,
+                        "imdbRating": rating, "Poster": poster}
             self._append_file(new_data)
 
     def delete_movie(self, title):
