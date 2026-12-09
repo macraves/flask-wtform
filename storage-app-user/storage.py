@@ -3,6 +3,7 @@
 import os
 import csv
 import json
+import math
 from istorage import IStorage
 
 
@@ -11,6 +12,19 @@ class StorageError(Exception):
 
     def __init__(self, message: str) -> None:
         super().__init__(message)
+
+
+def _validate_rating(rating) -> float:
+    """Convert rating to a finite float or raise StorageError."""
+    if isinstance(rating, bool):
+        raise StorageError(f"Invalid rating: {rating}")
+    try:
+        value = float(rating)
+    except (TypeError, ValueError) as error:
+        raise StorageError(f"Invalid rating: {rating}") from error
+    if not math.isfinite(value):
+        raise StorageError(f"Invalid rating: {rating}")
+    return value
 
 
 class StorageJson(IStorage):
@@ -64,7 +78,7 @@ class StorageJson(IStorage):
         """Updates a movie's rating in the JSON file."""
         data = self._read_file()
         if title in data:
-            data[title]["imdbRating"] = float(rating)
+            data[title]["imdbRating"] = _validate_rating(rating)
             self._write_file(data)
         else:
             raise StorageError("Movie doesn't exist in json file")
@@ -160,5 +174,5 @@ class StorageCsv(IStorage):
         if title not in movies:
             raise StorageError("Movie not found in csv file")
         movie = movies[title]
-        movie["imdbRating"] = rating
+        movie["imdbRating"] = _validate_rating(rating)
         self._write_file(movies)
