@@ -4,14 +4,61 @@ Storage file will contain this data structure, and whenever you need to
 read, update, add or delete a blog post, change it directly.
 """
 
-import os
 import json
+import os
+import tempfile
+import threading
 
 # Default path configuration
 script_base_dir = os.path.dirname(__file__)
 folder_to_save = os.path.join(script_base_dir, "data")
 if not os.path.exists(folder_to_save):
     os.makedirs(folder_to_save)
+
+_LOCKS = {}
+_LOCKS_GUARD = threading.Lock()
+
+
+def _get_lock(path: str) -> threading.RLock:
+    """Return a reentrant lock scoped to the absolute storage path."""
+    key = os.path.abspath(path)
+    with _LOCKS_GUARD:
+        lock = _LOCKS.get(key)
+        if lock is None:
+            lock = threading.RLock()
+            _LOCKS[key] = lock
+        return lock
+
+
+def _is_valid_blog_item(item) -> bool:
+    """Return True if a decoded JSON list element is a dict with a valid integer ID."""
+    if not isinstance(item, dict):
+        return False
+    item_id = item.get("id")
+    return isinstance(item_id, int) and not isinstance(item_id, bool) and item_id >= 0
+
+
+def _atomic_write(path: str, write_fn) -> None:
+    """Write via a same-directory temp file and replace the target atomically."""
+    directory = os.path.dirname(os.path.abspath(path))
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=directory,
+            prefix=".tmp_",
+            delete=False,
+        ) as handle:
+            tmp_path = handle.name
+            write_fn(handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, path)
+        tmp_path = None
+    finally:
+        if tmp_path is not None and os.path.exists(tmp_path):
+            os.remove(tmp_path)
 
 
 class CorruptBlogFile(Exception):
@@ -33,6 +80,11 @@ class JsonBlog:
     # Class default saving path
     _file_path = os.path.join(folder_to_save, "blogs.json")
 
+    @classmethod
+    def lock(cls, file_path: str = None) -> threading.RLock:
+        """Return the reentrant lock protecting read-modify-write on ``file_path``."""
+        return _get_lock(file_path if file_path else cls._file_path)
+
     def __init__(self, file_path: str = None) -> None:
         """Initialize the JsonBlog object.
 
@@ -41,12 +93,13 @@ class JsonBlog:
 
         """
         self.path = file_path if file_path else self._file_path
-        if not os.path.exists(self.path):
-            with open(self.path, "w", encoding="utf-8") as handle:
-                json.dump([], handle, indent=4)
-        self.corrupt = False
-        self.blogs = self.read_blog_data()
-        self._next_id = self._load_next_id()
+        self._lock = self.lock(self.path)
+        with self._lock:
+            if not os.path.exists(self.path):
+                _atomic_write(self.path, lambda handle: json.dump([], handle, indent=4))
+            self.corrupt = False
+            self.blogs = self.read_blog_data()
+            self._next_id = self._load_next_id()
 
     @property
     def _counter_path(self):
@@ -92,8 +145,10 @@ class JsonBlog:
         try:
             with open(self.path, "r", encoding="utf-8") as blog_data:
                 blogs = json.load(blog_data)
-            if not isinstance(blogs, list):
-                raise ValueError("blog data is not a list")
+            if not isinstance(blogs, list) or not all(
+                _is_valid_blog_item(item) for item in blogs
+            ):
+                raise ValueError("blog data is not a list of valid blog entries")
             return blogs
         except (OSError, ValueError):
             print(f"{self.path} is missing or corrupt")
@@ -107,12 +162,11 @@ class JsonBlog:
             CorruptBlogFile: If the file was corrupt when read; it is not overwritten.
 
         """
-        if self.corrupt:
-            raise CorruptBlogFile(f"{self.path} is corrupt; refusing to overwrite")
-        with open(self.path, "w", encoding="utf-8") as handle:
-            json.dump(self.blogs, handle, indent=4)
-        with open(self._counter_path, "w", encoding="utf-8") as handle:
-            handle.write(str(self._next_id))
+        with self._lock:
+            if self.corrupt:
+                raise CorruptBlogFile(f"{self.path} is corrupt; refusing to overwrite")
+            _atomic_write(self.path, lambda handle: json.dump(self.blogs, handle, indent=4))
+            _atomic_write(self._counter_path, lambda handle: handle.write(str(self._next_id)))
 
     def append_to_blogs(self, data: dict):
         """Append a new blog post to the list of blogs.
@@ -121,6 +175,7 @@ class JsonBlog:
             data (dict): The blog post data.
 
         """
-        data["id"] = self._set_id()
-        self.blogs.append(data)
-        self.save_the_blog()
+        with self._lock:
+            data["id"] = self._set_id()
+            self.blogs.append(data)
+            self.save_the_blog()

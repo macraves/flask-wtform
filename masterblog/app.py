@@ -10,6 +10,7 @@ from blogs_routes import posts
 
 
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 64 * 1024
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY")
 if not app.config["SECRET_KEY"]:
     warnings.warn("SECRET_KEY is not set; using a random key, sessions reset on restart.")

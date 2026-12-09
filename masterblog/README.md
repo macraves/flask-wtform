@@ -32,7 +32,7 @@ Read in `app.py`:
 
 | Variable      | Effect                                                                                              |
 | ------------- | --------------------------------------------------------------------------------------------------- |
-| `SECRET_KEY`  | Flask secret key. If unset, a warning is issued and a random key is used, so sessions reset on restart |
+| `SECRET_KEY`  | Flask secret key. If unset, a warning is issued and a random key is used, so sessions reset on restart and CSRF/sessions break across multiple workers |
 | `FLASK_DEBUG` | Debug mode is on only when set to `1`                                                               |
 | `FLASK_HOST`  | Host to bind, default `127.0.0.1`                                                                   |
 
@@ -57,7 +57,7 @@ python app.py
 | `/blogs/<int:idx>`        | GET       | Show one post                            |
 | `/blogs/update/<int:idx>` | GET, POST | Edit a post                              |
 | `/blogs/delete/<int:idx>` | POST      | Delete a post, then redirect to the list |
-| `/blogs/like/<int:idx>`   | POST      | Increment the like counter               |
+| `/blogs/like/<int:idx>`   | POST      | Increment the like counter, then redirect to the post |
 
 An unknown post id returns a 404 page rendered from `templates/errors.html`.
 
@@ -79,14 +79,14 @@ masterblog/
 ## Data and code notes
 
 - `BlogForm` has `author`, `title`, `content` (a plain `TextAreaField`) and `submit`.
-  The first three are `DataRequired`. CKEditor is not used.
-- `JsonBlog` has `read_blog_data()`, `append_to_blogs(data)` and
-  `save_the_blog()`. The posts are in its `blogs` list. There are no
-  `load_blogs`, `update_blog` or `delete_blog` methods; the routes edit the list
-  and call `save_the_blog()`.
+  The first three are `DataRequired` with `Length` caps (`author` 100, `title` 200, `content` 10,000), and `app.py` sets `MAX_CONTENT_LENGTH` to 64 KB. CKEditor is not used.
+- `JsonBlog` has `read_blog_data()`, `append_to_blogs(data)`, `save_the_blog()` and
+  `JsonBlog.lock(path)`. Mutating routes hold the per-path lock across read-modify-write
+  and write via a same-directory temp file replaced atomically. The posts are in its
+  `blogs` list; there are no `load_blogs`, `update_blog` or `delete_blog` methods.
 - Each post is a dictionary with `id`, `title`, `author`, `content` and an
   optional `like` count.
-- On add, title and author are stripped and title-cased; update title-cases the title and author too.
+- On add and update, title and author are stripped and title-cased; content is stripped without changing case.
 - Post content is rendered escaped by Jinja, so HTML typed into a post is shown
   as text.
 
@@ -99,15 +99,11 @@ pages need internet access to look right.
 
 ## Known limitations
 
-- Delete has no confirmation. The like route renders the post page directly
-  instead of redirecting, so refreshing the page after a like re-submits it.
-- The update route title-cases the content (`<b>World</b>` became `<B>World</B>`).
-- If `blogs.json` is corrupt, pages show it as empty, saving returns a 503 page
-  and the file is never overwritten. Ids come from a `blogs.json.next_id`
-  counter file next to the data file, so deleted ids are not reused.
+- **Single-process only.** JSON storage uses an in-process thread lock (no cross-process file locking), and leaving `SECRET_KEY` unset generates a random key per process, which breaks CSRF and sessions across multiple WSGI workers. Set a shared `SECRET_KEY` if you ever run more than one worker, and do not share one JSON file across processes.
+- If `blogs.json` is corrupt (unreadable, not a JSON list, or contains entries that are not dicts with a non-negative integer `id`), pages show it as empty, saving returns a 503 page and the file is never overwritten. Ids come from a `blogs.json.next_id` counter file next to the data file (ignored via `*.next_id` in `.gitignore`), so deleted ids are not reused.
 - The 404 handler is registered on the blueprint, so URLs outside it get
   Flask's default 404 page.
-- Tests: `python -m pytest masterblog/tests` (they use a temporary data file).
+- Tests: `python -m pytest tests` from `masterblog` (32 tests; they use a temporary data file).
 
 ## License
 
