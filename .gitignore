@@ -58,6 +58,7 @@ htmlcov/
 # Data files (be selective)
 *.csv
 *.json
+*.next_id
 # Except config files:
 !config.json
 
