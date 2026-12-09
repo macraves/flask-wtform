@@ -77,7 +77,10 @@ def check_html_state(form):
 @login_manager.user_loader
 def load_user(user_id):
     """Gets flask sessin object user key to assing storage type."""
-    storage_str = ffasm.session["user"].get("storage")
+    user_session = ffasm.session.get("user")
+    if not user_session or not user_session.get("storage"):
+        return None
+    storage_str = user_session.get("storage")
     storage = ffasm.get_storage_class(storage_text=storage_str)
     return storage.find_user(user_id=user_id)
 

@@ -7,12 +7,14 @@ those relationships"""
 
 
 import csv
+import hmac
 import pandas as pd
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 
 # from .storage_inheritance import os, DataManagmentInterface as DMI
 
+from datamanagement.json_data_manager import HASH_PREFIXES
 from datamanagement.storage_inheritance import os, DataManagmentInterface as DMI
 from user.user_instance import User
 
@@ -64,11 +66,20 @@ class CsvStorage(DMI):
     def check_password(self, user_id, password) -> bool:
         """First find user by name
         Calls User Instance to use its verify password method"""
-        data = self._read_user_file().get("users")
-        user = data.get(str(user_id), None)
-        if user is not None:
-            return check_password_hash(user.get("password"), str(password))
-        return False
+        data = self._read_user_file()
+        users = data.get("users")
+        user = users.get(str(user_id), None)
+        if user is None:
+            return False
+        stored = user.get("password") or ""
+        if not stored.startswith(HASH_PREFIXES):
+            # Legacy plaintext entry: verify, then re-hash on success.
+            if not hmac.compare_digest(stored.encode(), str(password).encode()):
+                return False
+            user["password"] = generate_password_hash(str(password))
+            self._write_user_file(list(users.values()), mode="w")
+            return True
+        return check_password_hash(stored, str(password))
 
     def _write_user_file(self, data, mode):
         """data either could be dictinoary then mode="a" initiated or is a list
@@ -364,15 +375,18 @@ class CsvStorage(DMI):
         movies = self._read_movie_file()
         new_movie_list = []
         found = False
+        title = None
         for movie in movies:
             if (
                 movie.get("id") == str(movie_id)
                 and movie.get("user_id") == str(user_id)
             ):
                 found = True
+                title = movie.get("Title")
                 continue
             new_movie_list.append(movie)
         if not found:
             raise CsvStorageErrors("Movie not found for user")
         self.delete_movie_in_user_list(user_id, movie_id)
         self._write_movie_file(new_movie_list, mode="w")
+        return f"{title} deleted."

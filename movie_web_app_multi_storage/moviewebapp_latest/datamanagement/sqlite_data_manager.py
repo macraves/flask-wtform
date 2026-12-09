@@ -46,7 +46,7 @@ class SqliteStorage(DMI):
     def find_user(self, username: str = None, user_id: int = None) -> User | None:
         """Query for SQL to find user by id"""
         if user_id is not None:
-            user = User.query.get(user_id)
+            user = db.session.get(User, user_id)
             return user
         if username is not None:
             return User.query.filter_by(username=username).first()
@@ -91,7 +91,7 @@ class SqliteStorage(DMI):
 
     def get_user_movies(self, user_id) -> list | None:
         """Get all movies for given user"""
-        user = User.query.get(user_id)
+        user = db.session.get(User, user_id)
         if user is None:
             return None
         movies = user.movies
