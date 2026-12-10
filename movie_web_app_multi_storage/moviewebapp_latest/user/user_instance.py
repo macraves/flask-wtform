@@ -7,6 +7,7 @@ from flask_login import UserMixin
 
 # Constants
 REGISTRY_FILE = "registry.json"
+HASH_PREFIXES = ("scrypt:", "pbkdf2:")
 MIN_USERNAME_LENGTH = 3
 MAX_USERNAME_LENGTH = 100
 MIN_PASSWORD_LENGTH = 3
@@ -114,6 +115,28 @@ class User(UserMixin):
         """Add an 'id' key to the userdata dictionary."""
         user_id = storage.user_unique_id(username)
         return user_id
+
+    @classmethod
+    def scrub_registry_password(cls, username, password):
+        """Re-hash a legacy plaintext password in registry.json on verified login."""
+        if not username:
+            return
+        try:
+            with open(cls.registry_file, "r", encoding="utf-8") as handle:
+                users = json.load(handle)
+        except (OSError, json.JSONDecodeError):
+            return
+        entry = users.get(username) if isinstance(users, dict) else None
+        if not isinstance(entry, dict):
+            return
+        stored = entry.get("password") or ""
+        if not stored.startswith(HASH_PREFIXES):
+            entry["password"] = generate_password_hash(str(password))
+            try:
+                with open(cls.registry_file, "w", encoding="utf-8") as handle:
+                    json.dump(users, handle, indent=4)
+            except OSError:
+                return
 
     def frontend(self):
         """Return frontend instance."""

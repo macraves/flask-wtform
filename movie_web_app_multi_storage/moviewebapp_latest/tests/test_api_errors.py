@@ -1,4 +1,5 @@
 """OC006 bug 5: API PUT and DELETE must answer with proper JSON, not 500."""
+from datamanagement.sqlite_data_manager import db
 from datamanagement.sqlite_models import User
 from tests.conftest import backend_api
 
@@ -41,7 +42,7 @@ def test_put_updates_user_with_correct_password(api_client):
     )
     assert resp.status_code == 200, resp.get_data(as_text=True)
     with backend_api.app.app_context():
-        assert User.query.get(uid).name == "Robert"
+        assert db.session.get(User, uid).name == "Robert"
 
 
 def test_put_wrong_password_is_403_json(api_client):
@@ -53,7 +54,7 @@ def test_put_wrong_password_is_403_json(api_client):
     assert resp.status_code == 403
     assert "error" in resp.get_json()
     with backend_api.app.app_context():
-        assert User.query.get(uid).name == "Bob Doe"
+        assert db.session.get(User, uid).name == "Bob Doe"
 
 
 def test_put_missing_password_is_400_json(api_client):
@@ -100,7 +101,7 @@ def test_delete_with_correct_password_removes_user(api_client):
     resp = api_client.delete(f"/api/user-delete/{uid}", json={"password": "pw123"})
     assert resp.status_code == 200, resp.get_data(as_text=True)
     with backend_api.app.app_context():
-        assert User.query.get(uid) is None
+        assert db.session.get(User, uid) is None
 
 
 def test_delete_wrong_password_is_403_json(api_client):
@@ -110,7 +111,7 @@ def test_delete_wrong_password_is_403_json(api_client):
     assert resp.status_code == 403
     assert "error" in resp.get_json()
     with backend_api.app.app_context():
-        assert User.query.get(uid) is not None
+        assert db.session.get(User, uid) is not None
 
 
 def test_delete_missing_body_is_400_json(api_client):

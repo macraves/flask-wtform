@@ -98,7 +98,7 @@ Absent or weak:
 - The JSON API has no CSRF protection and relies on a session cookie.
 - `/signout` is a GET link, so a cross-site page can sign a user out.
 - `/user/<id>/movie/<id>/info`, `/users` (names), `/api/users` and `/api/users/<id>/movies` let any logged-in user read other users' data (the `/users/<id>/movies` page hides the list in its template, but the route itself has no check).
-- The registry file `registry/registry.json` now gets a password hash for new signups. A file written before this fix still holds plain-text passwords until it is removed or the user is created again; nothing rewrites it.
+- The registry file `registry/registry.json` gets a password hash for new signups; any legacy plain-text entry is re-hashed on that user's next verified JSON sign-in.
 - No rate limiting, no HTTPS; the dev server is used.
 
 ## Tests

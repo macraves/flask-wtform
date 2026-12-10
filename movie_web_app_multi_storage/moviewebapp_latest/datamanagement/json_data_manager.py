@@ -4,10 +4,7 @@ import hmac
 import json
 from werkzeug.security import check_password_hash, generate_password_hash
 from datamanagement.storage_inheritance import os, DataManagmentInterface as DMI
-from user.user_instance import User
-
-
-HASH_PREFIXES = ("scrypt:", "pbkdf2:")
+from user.user_instance import HASH_PREFIXES, User
 
 
 class JsonStorageErrors(Exception):
@@ -61,8 +58,12 @@ class JsonStorage(DMI):
                 return False
             user["password"] = generate_password_hash(str(password))
             self._write_file(data)
+            User.scrub_registry_password(user.get("username"), password)
             return True
-        return check_password_hash(stored, str(password))
+        if not check_password_hash(stored, str(password)):
+            return False
+        User.scrub_registry_password(user.get("username"), password)
+        return True
 
     def find_user(self, username: str = None, user_id: int = None) -> User | None:
         """Find user by either name or user ID info then
